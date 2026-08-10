@@ -1,4 +1,9 @@
-from src.database import db
+import datetime
+import hmac
+import jwt
+import os
+
+from database import db
 
 
 def login(email: str, password: str):
@@ -8,15 +13,19 @@ def login(email: str, password: str):
         {"email": normalized_email},
     ).fetchone()
 
-    if user is None or user["password"] != password:
+    if user is None or not hmac.compare_digest(user["password"], password):
         return {"error": "Invalid credentials"}, 401
 
     return {"token": _generate_token(user)}, 200
 
 
 def _generate_token(user):
-    import jwt
-    import os
+    secret = os.environ.get("JWT_SECRET")
+    if not secret:
+        raise RuntimeError("JWT_SECRET environment variable is not set")
 
-    secret = os.environ.get("JWT_SECRET", "secret")
-    return jwt.encode({"sub": user["id"]}, secret, algorithm="HS256")
+    payload = {
+        "sub": user["id"],
+        "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=1),
+    }
+    return jwt.encode(payload, secret, algorithm="HS256")
